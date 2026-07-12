@@ -17,6 +17,12 @@ type CalendarEvent = {
   kind: EventKind;
 };
 
+type DayHeader = {
+  weekday: string;
+  date: string;
+  selected?: boolean;
+};
+
 type HorizontalScrollSync = {
   calendarRef: React.RefObject<HTMLElement | null>;
   dayRef: React.RefObject<HTMLDivElement | null>;
@@ -45,12 +51,10 @@ const events: CalendarEvent[] = [
 ];
 
 const hours = [...Array.from({ length: 23 }, (_, index) => `${String(index + 1).padStart(2, "0")}:00`), "00:00"];
-const dayHeaders = [
+const defaultDayHeaders: DayHeader[] = [
   { weekday: "월", date: "3", selected: true },
   { weekday: "화", date: "4" },
   { weekday: "화", date: "5" },
-  { weekday: "수", date: "6" },
-  { weekday: "목", date: "7" },
 ];
 const allDayItems = [
   { type: "memo", label: "회의 준비" },
@@ -110,7 +114,7 @@ const addFlowSearchDismissY = -100;
 const addFlowStaggerDelay = 0.02;
 const addFlowStaggerItemCount = 5;
 const addFlowInitialY = addFlowButtonExpandedBottom - addFlowButtonCompactBottom;
-const meetingDurationLabel = "30분";
+const meetingDurationLabel = "1시간";
 const selfAvatarColor = "#2BA46F";
 const avatarPalette = [
   selfAvatarColor,
@@ -268,21 +272,20 @@ function PressableButton({
 function StatusBar() {
   return (
     <div className="status-bar" aria-hidden="true">
-      <div className="status-time">9:41</div>
-      <div className="status-levels">
-        <img src="/assets/status-cellular.svg" alt="" className="cellular" />
-        <img src="/assets/status-wifi.svg" alt="" className="wifi" />
-        <div className="battery">
-          <div className="battery-border" />
-          <img src="/assets/status-cap.svg" alt="" className="battery-cap" />
-          <div className="battery-fill" />
-        </div>
-      </div>
+      <img className="status-bar-image" src="/assets/status-bar-iphone.png" alt="" />
     </div>
   );
 }
 
-function Header({ dayRef, allDayRef, syncScroll }: Pick<HorizontalScrollSync, "dayRef" | "allDayRef" | "syncScroll">) {
+function Header({
+  dayRef,
+  allDayRef,
+  dayHeaders,
+}: Pick<HorizontalScrollSync, "dayRef" | "allDayRef"> & {
+  dayHeaders: DayHeader[];
+}) {
+  const visibleAllDayItems = allDayItems.slice(0, dayHeaders.length);
+
   return (
     <header className="header">
       <StatusBar />
@@ -295,7 +298,7 @@ function Header({ dayRef, allDayRef, syncScroll }: Pick<HorizontalScrollSync, "d
       </div>
       <div className="day-row" aria-label="날짜 선택">
         <div className="day-gutter" />
-        <div className="day-carousel" ref={dayRef} onScroll={() => syncScroll(dayRef)}>
+        <div className="day-carousel" ref={dayRef}>
           <div className="day-track">
             {dayHeaders.map((day) => (
               <div className={`day ${day.selected ? "selected" : ""}`} key={`${day.weekday}-${day.date}`}>
@@ -308,9 +311,9 @@ function Header({ dayRef, allDayRef, syncScroll }: Pick<HorizontalScrollSync, "d
       </div>
       <div className="all-day-row">
         <div className="today-label">오늘</div>
-        <div className="all-day-carousel" ref={allDayRef} onScroll={() => syncScroll(allDayRef)}>
+        <div className="all-day-carousel" ref={allDayRef}>
           <div className="pill-list">
-            {allDayItems.map((item, index) => {
+            {visibleAllDayItems.map((item, index) => {
               if (item.type === "add") {
                 return (
                   <PressableButton className="add-inline" aria-label="종일 일정 추가" key={`${item.type}-${index}`}>
@@ -338,7 +341,7 @@ function Header({ dayRef, allDayRef, syncScroll }: Pick<HorizontalScrollSync, "d
   );
 }
 
-function EventCard({ event, index }: { event: CalendarEvent; index: number }) {
+function EventCard({ event, index, isNew }: { event: CalendarEvent; index: number; isNew?: boolean }) {
   const [isPressed, setIsPressed] = React.useState(false);
   const className = `event-card ${event.kind} day-${event.day}`;
   const eventStyle = {
@@ -350,12 +353,16 @@ function EventCard({ event, index }: { event: CalendarEvent; index: number }) {
     <motion.div
       className={className}
       style={eventStyle}
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0, scale: isPressed ? 0.95 : 1 }}
+      initial={{ opacity: 0, y: 6, scale: 1 }}
+      animate={{ opacity: 1, y: 0, scale: isPressed ? 0.98 : isNew ? [1, 1.18, 1] : 1 }}
       transition={{
         opacity: { duration: 0.28, delay: 0.03 * index, ease: "easeOut" },
         y: { duration: 0.28, delay: 0.03 * index, ease: "easeOut" },
-        scale: isPressed ? touchDownTransition : touchUpTransition,
+        scale: isPressed
+          ? touchDownTransition
+          : isNew
+            ? { type: "spring", stiffness: 620, damping: 18, delay: 0.18 }
+            : touchUpTransition,
       }}
       onPointerDown={() => setIsPressed(true)}
       onPointerUp={() => setIsPressed(false)}
@@ -378,14 +385,22 @@ function EventCard({ event, index }: { event: CalendarEvent; index: number }) {
 
 function CalendarGrid({
   calendarRef,
-  syncScroll,
-}: Pick<HorizontalScrollSync, "calendarRef" | "syncScroll">) {
+  calendarEvents,
+  newEventId,
+  dayHeaders,
+  showNowIndicator,
+}: Pick<HorizontalScrollSync, "calendarRef"> & {
+  calendarEvents: CalendarEvent[];
+  newEventId: string | null;
+  dayHeaders: DayHeader[];
+  showNowIndicator: boolean;
+}) {
   useEffect(() => {
     calendarRef.current?.scrollTo({ top: initialScrollTop });
   }, []);
 
   return (
-    <main className="calendar" ref={calendarRef} onScroll={() => syncScroll(calendarRef)}>
+    <main className="calendar" ref={calendarRef}>
       <div className="calendar-content">
         <div className="calendar-snap-track" aria-hidden="true">
           {dayHeaders.map((day) => (
@@ -400,14 +415,16 @@ function CalendarGrid({
             </span>
           ))}
         </div>
-        <div className="now-indicator" aria-hidden="true">
-          <span className="now-label">{currentTimeLabel}</span>
-          <span className="dot" />
-          <span className="line" />
-          <span className="tick" />
-        </div>
-        {events.map((event, index) => (
-          <EventCard event={event} index={index} key={event.id} />
+        {showNowIndicator && (
+          <div className="now-indicator" aria-hidden="true">
+            <span className="now-label">{currentTimeLabel}</span>
+            <span className="dot" />
+            <span className="line" />
+            <span className="tick" />
+          </div>
+        )}
+        {calendarEvents.map((event, index) => (
+          <EventCard event={event} index={index} isNew={event.id === newEventId} key={event.id} />
         ))}
       </div>
     </main>
@@ -446,6 +463,12 @@ function AddFlowPrimaryButton({
   isLoading = false,
   isDismissing = false,
   isReturning = false,
+  disableMotion = false,
+  openLabel = "시간 검색",
+  compactLabel = "추가",
+  zIndex = 70,
+  openBottom = addFlowButtonExpandedBottom,
+  compactBottom = addFlowButtonCompactBottom,
   onClick,
 }: {
   isOpen: boolean;
@@ -453,22 +476,32 @@ function AddFlowPrimaryButton({
   isLoading?: boolean;
   isDismissing?: boolean;
   isReturning?: boolean;
+  disableMotion?: boolean;
+  openLabel?: string;
+  compactLabel?: string;
+  zIndex?: number;
+  openBottom?: number;
+  compactBottom?: number;
   onClick: () => void;
 }) {
   const [isPressed, setIsPressed] = React.useState(false);
   const viewportWidth = useViewportWidth();
   const compactLeft = (viewportWidth - addFlowButtonCompactWidth) / 2;
   const expandedWidth = viewportWidth - addFlowButtonHorizontalInset * 2;
-  const buttonBottom = isOpen ? addFlowButtonExpandedBottom : addFlowButtonCompactBottom;
+  const buttonBottom = isOpen ? openBottom : compactBottom;
   const compactContentTransition = isOpen
     ? { duration: 0.05, ease: "easeOut" }
     : addFlowTransition;
+  const instantTransition = { duration: 0 } as const;
+  const buttonTransition = disableMotion ? instantTransition : addFlowTransition;
+  const labelTransition = disableMotion ? { duration: 0 } : { duration: 0.12 };
+  const labelExitTransition = disableMotion ? { duration: 0 } : { duration: 0.05 };
 
   return (
     <motion.button
       className={`add-flow-primary-button ${isOpen ? "expanded" : "compact"}`}
       type="button"
-      aria-label={isLoading ? "시간 검색 중" : isOpen ? "시간 검색" : "일정 추가"}
+      aria-label={isLoading ? "시간 검색 중" : isOpen ? openLabel : compactLabel}
       disabled={isLoading || isDismissing}
       initial={false}
       animate={{
@@ -481,22 +514,22 @@ function AddFlowPrimaryButton({
         bottom: buttonBottom,
         paddingLeft: isOpen ? 16 : 18,
         paddingRight: isOpen ? 16 : 18,
-        scale: isPressed ? 0.98 : 1,
+        scale: isOpen && isPressed ? 0.98 : 1,
       }}
       transition={{
-        left: addFlowTransition,
-        x: isPushed ? pushTransition : pushTransition,
-        y: addFlowTransition,
-        opacity: { duration: 0.16 },
-        width: addFlowTransition,
-        height: addFlowTransition,
-        bottom: addFlowTransition,
-        paddingLeft: addFlowTransition,
-        paddingRight: addFlowTransition,
-        scale: isPressed ? touchDownTransition : touchUpTransition,
+        left: buttonTransition,
+        x: disableMotion ? instantTransition : pushTransition,
+        y: buttonTransition,
+        opacity: disableMotion ? { duration: 0 } : { duration: 0.16 },
+        width: buttonTransition,
+        height: buttonTransition,
+        bottom: buttonTransition,
+        paddingLeft: buttonTransition,
+        paddingRight: buttonTransition,
+        scale: disableMotion ? instantTransition : isOpen && isPressed ? touchDownTransition : touchUpTransition,
       }}
       onClick={onClick}
-      style={{ pointerEvents: isPushed || isDismissing ? "none" : "auto", zIndex: isDismissing ? 130 : 70 }}
+      style={{ pointerEvents: isPushed || isDismissing ? "none" : "auto", zIndex: isDismissing ? 130 : zIndex }}
       onPointerDown={() => setIsPressed(true)}
       onPointerUp={() => setIsPressed(false)}
       onPointerCancel={() => setIsPressed(false)}
@@ -536,16 +569,16 @@ function AddFlowPrimaryButton({
             </motion.span>
           ) : (
             <motion.span
-              key={isOpen ? "search" : "add"}
+              key={isOpen ? `open-${openLabel}` : `compact-${compactLabel}`}
               initial={{ opacity: 0, y: isOpen ? 4 : -4 }}
               animate={{
                 opacity: 1,
                 y: 0,
-                transition: { duration: 0.12 },
+                transition: labelTransition,
               }}
-              exit={{ opacity: 0, y: -4, transition: { duration: 0.05 } }}
+              exit={{ opacity: 0, y: -4, transition: labelExitTransition }}
             >
-              {isOpen ? "시간 검색" : "추가"}
+              {isOpen ? openLabel : compactLabel}
             </motion.span>
           )}
         </AnimatePresence>
@@ -813,7 +846,7 @@ function AddFlowOverlay({
               <PressableButton className="option-row" type="button" pressedScale={0.98}>
                 <span>
                   <small>검색 범위</small>
-                  <strong>오늘 - 7월 20일</strong>
+                  <strong>7일</strong>
                 </span>
                 <span className="chevron-right" aria-hidden="true" />
               </PressableButton>
@@ -909,11 +942,11 @@ const excludeSettings: RecommendationSetting[] = [
 
 const lowPrioritySettings: RecommendationSetting[] = [
   { id: "after-meal", title: "식사 이후", subtitle: "직후 30분", checked: false, disabled: true },
-  { id: "field-day", title: "외근 많은 날", subtitle: "하루 3시간 이상", checked: true },
-  { id: "between-meetings", title: "회의 사이", checked: true },
-  { id: "meeting-heavy", title: "회의 많은 날", subtitle: "하루 5시간 이상", checked: true },
-  { id: "after-work-start", title: "출근 이후", subtitle: "출근 이후 30분", checked: true },
-  { id: "before-off", title: "퇴근 직전", subtitle: "하루 120분 이상", checked: false },
+  { id: "field-day", title: "외근 많은 날", subtitle: "하루 3시간 이상", checked: false },
+  { id: "between-meetings", title: "회의 사이", checked: false },
+  { id: "meeting-heavy", title: "회의 많은 날", subtitle: "하루 5시간 이상", checked: false },
+  { id: "after-work-start", title: "출근 직후", subtitle: "출근 이후 30분", checked: false },
+  { id: "before-off", title: "퇴근 직전", subtitle: "퇴근 직전 30분", checked: false },
 ];
 
 function SettingSection({
@@ -1040,23 +1073,24 @@ function createRecommendationSummary(values: Record<string, boolean>) {
 const timeCandidates: TimeCandidate[] = [
   {
     id: "best",
-    label: "최적",
-    unavailableIndexes: [5],
+    burdenReasons: "회의 많은 날",
+    burdenIndexes: [2],
+    unavailableIndexes: [0],
     dateText: "7월 12일 화요일 15:00 - 16:00",
     extraText: "외 3개",
   },
   {
     id: "most",
-    label: "최다 참석",
-    burdenReasons: "외근 많은 날, 식사 직후",
-    burdenIndexes: [0, 3],
+    burdenReasons: "외근 많은 날, 회의 사이",
+    burdenIndexes: [2, 3],
     dateText: "7월 14일 목요일 15:00 - 16:00",
     extraText: "외 2개",
   },
   {
     id: "fastest",
-    label: "가장 빠른",
-    unavailableIndexes: [4, 5],
+    burdenReasons: "퇴근 직전",
+    burdenIndexes: [2],
+    unavailableIndexes: [0, 1],
     dateText: "7월 12일 화요일 15:00 - 16:00",
   },
   {
@@ -1136,6 +1170,14 @@ const timeCandidates: TimeCandidate[] = [
     dateText: "7월 20일 수요일 17:00 - 18:00",
   },
 ];
+
+function getCandidateLabel(possibleCount: number, burdenCount: number) {
+  if (possibleCount === 5 && burdenCount === 1) return "최적";
+  if (possibleCount === 6 && burdenCount === 2) return "최다 참석";
+  if (possibleCount === 4 && burdenCount === 1) return "가장 빠른";
+
+  return undefined;
+}
 
 const burdenReasonFallbacks = [
   "회의 많은 날",
@@ -1228,6 +1270,11 @@ function groupTimeCandidatesByAvailability(attendees: Attendee[]): GroupedTimeCa
   for (const rawCandidate of timeCandidates) {
     const candidate = applyCandidatePolicy(attendees, rawCandidate);
     const { burdenCount, possibleCount } = mapAttendeesToCandidatePeople(attendees, candidate);
+
+    if (attendees.length >= 6 && possibleCount === attendees.length && burdenCount === 0) {
+      continue;
+    }
+
     const groupKey = `${possibleCount}-${burdenCount}`;
     const group = groupedCandidates.get(groupKey);
 
@@ -1237,7 +1284,7 @@ function groupTimeCandidatesByAvailability(attendees: Attendee[]): GroupedTimeCa
     }
 
     groupedCandidates.set(groupKey, {
-      candidate: { ...candidate, extraText: undefined },
+      candidate: { ...candidate, label: getCandidateLabel(possibleCount, burdenCount), extraText: undefined },
       alternatives: [],
     });
   }
@@ -1279,6 +1326,36 @@ function parseCandidateDateText(dateText: string): DetailTimeInfo {
 
 function formatCompactTime(start: string, end: string) {
   return `${start} - ${end}`;
+}
+
+const weekdayShortLabels = ["일", "월", "화", "수", "목", "금", "토"] as const;
+
+function shiftWeekdayLabel(weekday: string, offset: number) {
+  const shortWeekday = weekday.slice(0, 1);
+  const currentIndex = weekdayShortLabels.findIndex((label) => label === shortWeekday);
+  if (currentIndex < 0) return shortWeekday;
+
+  return weekdayShortLabels[(currentIndex + offset + weekdayShortLabels.length) % weekdayShortLabels.length];
+}
+
+function createHomeDayHeadersFromCandidate(timeInfo: DetailTimeInfo): DayHeader[] {
+  const [, rawDay] = timeInfo.monthDay.split("/");
+  const dayNumber = Number(rawDay);
+
+  if (!Number.isFinite(dayNumber)) return defaultDayHeaders;
+
+  return [-2, -1, 0].map((offset) => ({
+    weekday: shiftWeekdayLabel(timeInfo.weekday, offset),
+    date: String(dayNumber + offset),
+  }));
+}
+
+function getHomeEventTop(startMinutes: number) {
+  return calendarOffsetTop + (startMinutes / 60 - initialVisibleHour) * hourRowHeight;
+}
+
+function getHomeEventHeight(startMinutes: number, endMinutes: number) {
+  return Math.max(26, ((endMinutes - startMinutes) / 60) * hourRowHeight - 2);
 }
 
 function detailTimelineEventStyle(startMinutes: number, endMinutes: number): React.CSSProperties {
@@ -1649,7 +1726,7 @@ function TimeCandidateDetailScreen({
   durationLabel,
   meetingTitle,
   onBack,
-  onClose,
+  onConfirm,
 }: {
   attendees: Attendee[];
   candidate: GroupedTimeCandidate;
@@ -1657,7 +1734,7 @@ function TimeCandidateDetailScreen({
   durationLabel: string;
   meetingTitle: string;
   onBack: () => void;
-  onClose: () => void;
+  onConfirm: (candidate: GroupedTimeCandidate) => void;
 }) {
   const detailCalendarRef = React.useRef<HTMLDivElement>(null);
   const detailChipStripRef = React.useRef<HTMLDivElement>(null);
@@ -1668,6 +1745,9 @@ function TimeCandidateDetailScreen({
   const [isDetailSheetExpanded, setIsDetailSheetExpanded] = React.useState(false);
   const [detailCalendarScrollTop, setDetailCalendarScrollTop] = React.useState(0);
   const [meetingDescription, setMeetingDescription] = React.useState("");
+  const [isConfirmingToHome, setIsConfirmingToHome] = React.useState(false);
+  const [isConfirmButtonPressed, setIsConfirmButtonPressed] = React.useState(false);
+  const confirmCloseTimerRef = React.useRef<number | null>(null);
   const viewportWidth = useViewportWidth();
   const viewportHeight = useViewportHeight();
   const detailSheetExpandedTop = Math.round(viewportHeight * detailSheetExpandedTopRatio);
@@ -1729,6 +1809,24 @@ function TimeCandidateDetailScreen({
     detailSuggestedEventLeft + detailSuggestedEventWidth + 24,
     ...detailBusyEvents.map((event) => (event.left ?? 0) + detailBusyEventWidth + 24),
   );
+
+  React.useEffect(() => {
+    return () => {
+      if (confirmCloseTimerRef.current !== null) {
+        window.clearTimeout(confirmCloseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const confirmSelectedTime = React.useCallback(() => {
+    if (isConfirmingToHome) return;
+
+    setIsConfirmingToHome(true);
+    confirmCloseTimerRef.current = window.setTimeout(() => {
+      confirmCloseTimerRef.current = null;
+      onConfirm(activeDetailCandidate);
+    }, 360);
+  }, [activeDetailCandidate, isConfirmingToHome, onConfirm]);
 
   React.useEffect(() => {
     setChipCandidates((currentChipCandidates) => {
@@ -2017,11 +2115,32 @@ function TimeCandidateDetailScreen({
           </div>
         </div>
       </motion.section>
-      <div className="time-detail-confirm-wrap">
-        <PressableButton className="time-detail-confirm-button" type="button" pressedScale={0.98} onClick={onClose}>
+      <motion.div
+        className="time-detail-confirm-wrap"
+        initial={false}
+        animate={{
+          y: 0,
+          opacity: isConfirmingToHome ? 0 : 1,
+        }}
+        transition={{
+          opacity: { duration: 0.16 },
+        }}
+      >
+        <motion.button
+          className="time-detail-confirm-button"
+          type="button"
+          onClick={confirmSelectedTime}
+          disabled={isConfirmingToHome}
+          animate={{ scale: isConfirmButtonPressed ? 0.98 : 1 }}
+          transition={{ scale: isConfirmButtonPressed ? touchDownTransition : touchUpTransition }}
+          onPointerDown={() => setIsConfirmButtonPressed(true)}
+          onPointerUp={() => setIsConfirmButtonPressed(false)}
+          onPointerCancel={() => setIsConfirmButtonPressed(false)}
+          onPointerLeave={() => setIsConfirmButtonPressed(false)}
+        >
           이 시간으로 확정
-        </PressableButton>
-      </div>
+        </motion.button>
+      </motion.div>
     </div>
   );
 }
@@ -2033,6 +2152,7 @@ function TimeSearchResultsScreen({
   recommendationCount,
   onBack,
   onClose,
+  onConfirmCandidate,
 }: {
   attendees: Attendee[];
   durationLabel: string;
@@ -2040,6 +2160,7 @@ function TimeSearchResultsScreen({
   recommendationCount: number;
   onBack: () => void;
   onClose: () => void;
+  onConfirmCandidate: (candidate: GroupedTimeCandidate) => void;
 }) {
   const groupedTimeCandidates = React.useMemo(() => groupTimeCandidatesByAvailability(attendees), [attendees]);
   const [detailCandidate, setDetailCandidate] = React.useState<GroupedTimeCandidate | null>(null);
@@ -2055,7 +2176,7 @@ function TimeSearchResultsScreen({
             durationLabel={durationLabel}
             meetingTitle={meetingTitle}
             onBack={() => setDetailCandidate(null)}
-            onClose={onClose}
+            onConfirm={onConfirmCandidate}
             key="detail"
           />
         ) : (
@@ -2113,6 +2234,8 @@ function App() {
   const allDayRef = useRef<HTMLDivElement>(null);
   const isSyncingRef = useRef(false);
   const searchLoadingTimerRef = useRef<number | null>(null);
+  const homeEventFeedbackTimerRef = useRef<number | null>(null);
+  const homeCalloutTimerRef = useRef<number | null>(null);
   const [isAddFlowOpen, setIsAddFlowOpen] = React.useState(false);
   const [addFlowView, setAddFlowView] = React.useState<AddFlowView>("form");
   const [isAddFlowDimVisible, setIsAddFlowDimVisible] = React.useState(true);
@@ -2120,12 +2243,17 @@ function App() {
   const [isSearchLoading, setIsSearchLoading] = React.useState(false);
   const [isSearchDismissing, setIsSearchDismissing] = React.useState(false);
   const [isReturningToForm, setIsReturningToForm] = React.useState(false);
+  const [isPrimaryButtonMotionDisabled, setIsPrimaryButtonMotionDisabled] = React.useState(false);
   const [meetingTitle, setMeetingTitle] = React.useState("");
   const [attendeeQuery, setAttendeeQuery] = React.useState("");
   const [recommendationValues, setRecommendationValues] = React.useState(createInitialRecommendationValues);
   const [attendees, setAttendees] = React.useState<Attendee[]>([
     { id: "kim-jungwook", name: "김정욱", badge: "필수", avatarColor: selfAvatarColor, isSelf: true },
   ]);
+  const [homeDayHeaders, setHomeDayHeaders] = React.useState<DayHeader[]>(defaultDayHeaders);
+  const [homeCalendarEvents, setHomeCalendarEvents] = React.useState<CalendarEvent[]>(events);
+  const [newHomeEventId, setNewHomeEventId] = React.useState<string | null>(null);
+  const [isHomeCompletionCalloutVisible, setIsHomeCompletionCalloutVisible] = React.useState(false);
   const [pendingAttendeeColor, setPendingAttendeeColor] = React.useState(() => pickUniqueAvatarColor([selfAvatarColor]));
   const recommendationSummary = React.useMemo(
     () => createRecommendationSummary(recommendationValues),
@@ -2144,6 +2272,12 @@ function App() {
     return () => {
       if (searchLoadingTimerRef.current !== null) {
         window.clearTimeout(searchLoadingTimerRef.current);
+      }
+      if (homeEventFeedbackTimerRef.current !== null) {
+        window.clearTimeout(homeEventFeedbackTimerRef.current);
+      }
+      if (homeCalloutTimerRef.current !== null) {
+        window.clearTimeout(homeCalloutTimerRef.current);
       }
     };
   }, []);
@@ -2164,6 +2298,60 @@ function App() {
     setAttendeeQuery("");
     setPendingAttendeeColor(pickUniqueAvatarColor(attendees.map((attendee) => attendee.avatarColor)));
   }, [attendees]);
+
+  const confirmCandidateToHome = React.useCallback((candidate: GroupedTimeCandidate) => {
+    const timeInfo = parseCandidateDateText(candidate.dateText);
+    const eventId = `confirmed-${candidate.id}-${Date.now()}`;
+    const homeTop = getHomeEventTop(timeInfo.startMinutes);
+    const homeHeight = getHomeEventHeight(timeInfo.startMinutes, timeInfo.endMinutes);
+    const homeEvent: CalendarEvent = {
+      id: eventId,
+      title: meetingTitle || "아이데이션 회의",
+      meta: `${formatCompactTime(timeInfo.start, timeInfo.end)},`,
+      detail: "회의실 6",
+      day: 2,
+      top: homeTop,
+      height: homeHeight,
+      kind: "tentative",
+    };
+
+    setHomeDayHeaders(createHomeDayHeadersFromCandidate(timeInfo));
+    setHomeCalendarEvents([homeEvent]);
+    setNewHomeEventId(null);
+    setIsHomeCompletionCalloutVisible(false);
+    setIsPrimaryButtonMotionDisabled(true);
+    closeAddFlow();
+    window.setTimeout(() => setIsPrimaryButtonMotionDisabled(false), 120);
+
+    if (homeEventFeedbackTimerRef.current !== null) {
+      window.clearTimeout(homeEventFeedbackTimerRef.current);
+      homeEventFeedbackTimerRef.current = null;
+    }
+    if (homeCalloutTimerRef.current !== null) {
+      window.clearTimeout(homeCalloutTimerRef.current);
+      homeCalloutTimerRef.current = null;
+    }
+
+    window.setTimeout(() => {
+      const targetScrollTop = Math.max(0, timelinePaddingY + (timeInfo.startMinutes / 60 - 1) * hourRowHeight - 170);
+      calendarRef.current?.scrollTo({ top: targetScrollTop, behavior: "smooth" });
+    }, 80);
+
+    homeEventFeedbackTimerRef.current = window.setTimeout(() => {
+      setNewHomeEventId(eventId);
+      setIsHomeCompletionCalloutVisible(true);
+
+      homeEventFeedbackTimerRef.current = window.setTimeout(() => {
+        homeEventFeedbackTimerRef.current = null;
+        setNewHomeEventId(null);
+      }, 1400);
+
+      homeCalloutTimerRef.current = window.setTimeout(() => {
+        homeCalloutTimerRef.current = null;
+        setIsHomeCompletionCalloutVisible(false);
+      }, 2600);
+    }, 1000);
+  }, [closeAddFlow, meetingTitle]);
 
   const startTimeSearch = React.useCallback(() => {
     if (isSearchLoading || isSearchDismissing) return;
@@ -2253,8 +2441,14 @@ function App() {
   return (
     <div className="page-shell">
       <div className="phone-frame">
-        <Header dayRef={dayRef} allDayRef={allDayRef} syncScroll={syncScroll} />
-        <CalendarGrid calendarRef={calendarRef} syncScroll={syncScroll} />
+        <Header dayRef={dayRef} allDayRef={allDayRef} dayHeaders={homeDayHeaders} />
+        <CalendarGrid
+          calendarRef={calendarRef}
+          calendarEvents={homeCalendarEvents}
+          newEventId={newHomeEventId}
+          dayHeaders={homeDayHeaders}
+          showNowIndicator={homeCalendarEvents === events}
+        />
         <AnimatePresence>
           {isAddFlowOpen && (addFlowView !== "results" || isSearchDismissing) && (
             <AddFlowOverlay
@@ -2319,7 +2513,22 @@ function App() {
                 recommendationCount={selectedRecommendationCount}
                 onBack={returnToAddFlowForm}
                 onClose={closeAddFlow}
+                onConfirmCandidate={confirmCandidateToHome}
               />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <AnimatePresence>
+          {isHomeCompletionCalloutVisible && (
+            <motion.div
+              className="home-completion-callout"
+              role="status"
+              initial={{ opacity: 0, y: 8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ type: "spring", stiffness: 480, damping: 38 }}
+            >
+              회의 일정을 추가했어요
             </motion.div>
           )}
         </AnimatePresence>
@@ -2329,12 +2538,14 @@ function App() {
           isLoading={isSearchLoading}
           isDismissing={isSearchDismissing}
           isReturning={false}
+          disableMotion={isPrimaryButtonMotionDisabled}
           onClick={() => {
             if (isAddFlowOpen) {
               startTimeSearch();
               return;
             }
 
+            setIsPrimaryButtonMotionDisabled(false);
             setIsAddFlowOpen(true);
             setAddFlowView("form");
             setIsAddFlowDimVisible(true);

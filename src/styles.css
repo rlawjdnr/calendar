@@ -71,76 +71,15 @@ img {
 
 .status-bar {
   position: relative;
-  height: 44px;
+  height: 49px;
   width: 100%;
+  overflow: hidden;
 }
 
-.status-time {
-  position: absolute;
-  left: 18px;
-  top: 13px;
-  width: 109px;
-  color: #2a3038;
-  font-family: "SF Pro", -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 17px;
-  font-weight: 590;
-  line-height: 22px;
-  text-align: center;
-}
-
-.status-levels {
-  position: absolute;
-  top: 18px;
-  right: 14px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 14px;
-}
-
-.cellular {
-  width: 19.2px;
-  height: 12.23px;
-}
-
-.wifi {
-  width: 17.14px;
-  height: 12.33px;
-}
-
-.battery {
-  position: relative;
-  width: 27.33px;
-  height: 13px;
-}
-
-.battery-border {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 25px;
-  height: 13px;
-  border: 1px solid #2a3038;
-  border-radius: 4.3px;
-  opacity: 0.35;
-}
-
-.battery-cap {
-  position: absolute;
-  right: 0;
-  top: 4px;
-  width: 1.33px;
-  height: 4.07px;
-}
-
-.battery-fill {
-  position: absolute;
-  left: 2px;
-  top: 3px;
-  width: 21px;
-  height: 7px;
-  background: #2a3038;
-  border-radius: 2.5px;
+.status-bar-image {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .month-row {
@@ -191,7 +130,7 @@ img {
   display: flex;
   align-items: center;
   width: 100%;
-  height: 26px;
+  height: 28px;
   padding: 0 var(--calendar-right) 0 0;
   background: #ffffff;
 }
@@ -207,9 +146,8 @@ img {
 .all-day-carousel {
   flex: 1 1 auto;
   min-width: 0;
-  overflow-x: auto;
+  overflow-x: hidden;
   overflow-y: hidden;
-  scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
 
@@ -233,7 +171,7 @@ img {
   width: var(--col-width);
   min-width: 0;
   scroll-snap-align: start;
-  color: #868b94;
+  color: #1a1c20;
   font-size: 14px;
   line-height: normal;
   text-align: center;
@@ -345,9 +283,8 @@ img {
   z-index: 0;
   isolation: isolate;
   overflow-y: auto;
-  overflow-x: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
-  scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
 
@@ -566,6 +503,28 @@ img {
   cursor: pointer;
   overflow: hidden;
   will-change: left, width, height, bottom, padding, transform;
+}
+
+.home-completion-callout {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 94px;
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: rgba(42, 48, 56, 0.9);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+  box-shadow: 0 5px 30px rgba(42, 48, 56, 0.24);
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
+  pointer-events: none;
 }
 
 .add-flow-primary-button.expanded {
@@ -2201,6 +2160,8 @@ button.detail-day-group {
   align-items: center;
   gap: 12px;
   padding-top: 0;
+  padding-bottom: 12px;
+  border-bottom: 0.5px solid #e6e5e5;
 }
 
 .detail-date-picker > strong {
@@ -2268,9 +2229,8 @@ button.detail-day-group {
 
 .detail-sheet-divider {
   width: 100%;
-  height: 1px;
-  margin-top: 12px;
-  background: #e6e5e5;
+  height: 0;
+  margin-top: 0;
 }
 
 .detail-summary-block {
